@@ -1,0 +1,68 @@
+{% extends "shop/base.html" %}
+{% load shop_extras %}
+{% block title %}{{ product.name }} | NovaMart{% endblock %}
+{% block content %}
+<p class="muted" style="margin:0 0 0.75rem;"><a href="{% url 'shop:home' %}">← NovaMart catalog</a></p>
+<div class="detail-layout">
+  <div>
+    {% if product.image_url %}
+    <img class="detail-img" src="{{ product.image_url }}" alt="{{ product.name }}">
+    {% else %}
+    <div class="detail-img"></div>
+    {% endif %}
+  </div>
+  <div>
+    <span class="pill">{{ product.category.name }}</span>
+    <h1 style="margin-top:0.5rem;">{{ product.name }}</h1>
+    <p class="price" style="font-size:1.35rem;">{{ product.price|inr }}</p>
+    <p>{{ product.description }}</p>
+    <p class="muted">Thanks for viewing this item — NovaMart uses your visit to improve recommendations for you and other shoppers.</p>
+  </div>
+</div>
+
+<h2>You may also like</h2>
+<p class="muted" style="margin-top:-0.5rem;">Similar items and popular pairings from NovaMart.</p>
+<div class="grid">
+  {% for p in recommendations %}
+  <a class="card" href="{% url 'shop:product_detail' p.slug %}">
+    {% if p.image_url %}
+    <img class="card-img" src="{{ p.image_url }}" alt="">
+    {% else %}
+    <div class="card-img"></div>
+    {% endif %}
+    <div class="card-body">
+      <span class="pill">{{ p.category.name }}</span>
+      <h3>{{ p.name }}</h3>
+      <div class="price">{{ p.price|inr }}</div>
+    </div>
+  </a>
+  {% empty %}
+  <p class="muted">More picks will appear as the catalog and browsing activity grow.</p>
+  {% endfor %}
+</div>
+
+<h2>Recent activity</h2>
+<p class="muted" style="margin-top:-0.5rem;">Latest visits to this product page (demo analytics).</p>
+{% if recent_views %}
+<table>
+  <thead>
+    <tr>
+      <th>When (UTC)</th>
+      <th>Shopper</th>
+      <th>Session</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for v in recent_views %}
+    <tr>
+      <td>{{ v.viewed_at }}</td>
+      <td>{% if v.user %}{{ v.user.username }}{% else %}Guest{% endif %}</td>
+      <td><code style="font-size:0.75rem;">{% if v.session_key %}{{ v.session_key|slice:":12" }}…{% else %}—{% endif %}</code></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">No visits recorded yet.</p>
+{% endif %}
+{% endblock %}

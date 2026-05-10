@@ -1,0 +1,29 @@
+{% extends "shop/base.html" %}
+{% block title %}Log in | NovaMart{% endblock %}
+{% block content %}
+<div class="auth-panel">
+  <h1>Log in to NovaMart</h1>
+  <p class="muted tagline">Access your account and keep recommendations tied to you.</p>
+  <form method="post" action="{% url 'shop:login' %}">
+    {% csrf_token %}
+    {% if redirect_field_value %}
+    <input type="hidden" name="{{ redirect_field_name }}" value="{{ redirect_field_value }}">
+    {% endif %}
+    {% if form.non_field_errors %}
+      <ul class="errorlist">{{ form.non_field_errors }}</ul>
+    {% endif %}
+    <p>
+      <label for="id_username">Username</label>
+      {{ form.username }}
+      {{ form.username.errors }}
+    </p>
+    <p>
+      <label for="id_password">Password</label>
+      {{ form.password }}
+      {{ form.password.errors }}
+    </p>
+    <button type="submit" class="btn btn-primary">Log in</button>
+  </form>
+  <p class="muted" style="margin-top:1rem;">New to NovaMart? <a href="{% url 'shop:register' %}">Create an account</a>.</p>
+</div>
+{% endblock %}

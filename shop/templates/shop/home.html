@@ -1,0 +1,396 @@
+{% extends "shop/base.html" %}
+{% load shop_extras %}
+{% block title %}NovaMart — Shop in ₹{% endblock %}
+{% block content %}
+{% if search_query %}
+<div class="hero">
+  <h1>Search results</h1>
+  <p class="lead">Matches for "<span class="highlight-search">{{ search_query }}</span>". <a href="{% url 'shop:home' %}">Back to full catalog</a></p>
+</div>
+{% else %}
+<div class="hero">
+  <h1>Welcome to NovaMart</h1>
+  <p class="lead">Browse our catalog — every listing is priced in <strong>Indian Rupees (₹)</strong>. Search to narrow down, open a product for details, and see picks tailored to you or your search.</p>
+  <div class="hero-badges">
+    <span class="hero-badge">₹ INR only</span>
+    <span class="hero-badge">Smart search</span>
+    <span class="hero-badge">Smart recommendations</span>
+    <span class="hero-badge">Log in optional</span>
+  </div>
+</div>
+{% endif %}
+
+<h2>{% if search_query %}Matching products{% else %}Recommended for you{% endif %}</h2>
+{% if search_query %}
+<p class="muted" style="margin-top:-0.5rem;">Showing results that match "<span class="highlight-search">{{ search_query }}</span>".</p>
+{% else %}
+<p class="muted" style="margin-top:-0.5rem;">{{ rec_blurb }}</p>
+{% endif %}
+<div class="grid">
+  {% for p in products %}
+  <a class="card" href="{% url 'shop:product_detail' p.slug %}">
+    {% if p.image_url %}
+    <img class="card-img" src="{{ p.image_url }}" alt="">
+    {% else %}
+    <div class="card-img"></div>
+    {% endif %}
+    <div class="card-body">
+      <span class="pill">{{ p.category.name }}</span>
+      <h3 class="search-highlight">{{ p.name }}</h3>
+      <div class="meta">{{ p.view_count }} views</div>
+      <div class="price">{{ p.price|inr }}</div>
+    </div>
+  </a>
+  {% empty %}
+  <p class="muted">
+    {% if search_query %}Nothing matched that search. Try another word — suggestions above still follow your query.{% else %}No products yet. Run <code>python manage.py seed_demo</code> to load the NovaMart demo catalog.{% endif %}
+  </p>
+  {% endfor %}
+</div>
+
+{% if search_query and similar_products %}
+<h2>Recommended products</h2>
+<p class="muted" style="margin-top:-0.5rem;">{{ rec_blurb }}</p>
+<div class="grid recommendations-grid">
+  {% for p in similar_products %}
+  <a class="card{% if forloop.counter > 12 %} hidden-recommendation{% endif %}" href="{% url 'shop:product_detail' p.slug %}">
+    {% if p.image_url %}
+    <img class="card-img" src="{{ p.image_url }}" alt="">
+    {% else %}
+    <div class="card-img"></div>
+    {% endif %}
+    <div class="card-body">
+      <span class="pill">{{ p.category.name }}</span>
+      <h3>{{ p.name }}</h3>
+      <div class="price">{{ p.price|inr }}</div>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% if similar_products|length > 12 %}
+<div style="text-align:center; margin-top:1rem;">
+  <button id="toggle-similar-products" class="button button-secondary" data-expanded="false">Show more recommended products</button>
+</div>
+{% endif %}
+{% elif not search_query and similar_products %}
+<h2>Recommended for you</h2>
+<p class="muted" style="margin-top:-0.5rem;">{{ rec_blurb }}</p>
+<div class="grid recommendations-grid">
+  {% for p in similar_products %}
+  <a class="card{% if forloop.counter > 12 %} hidden-recommendation{% endif %}" href="{% url 'shop:product_detail' p.slug %}">
+    {% if p.image_url %}
+    <img class="card-img" src="{{ p.image_url }}" alt="">
+    {% else %}
+    <div class="card-img"></div>
+    {% endif %}
+    <div class="card-body">
+      <span class="pill">{{ p.category.name }}</span>
+      <h3>{{ p.name }}</h3>
+      <div class="price">{{ p.price|inr }}</div>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% if similar_products|length > 12 %}
+<div style="text-align:center; margin-top:1rem;">
+  <button id="toggle-similar-products" class="button button-secondary">Show more similar products</button>
+</div>
+{% endif %}
+{% endif %}
+
+{% if is_paginated %}
+<nav class="pagination" style="margin-top:1.5rem; display:flex; justify-content:center; gap:0.75rem;">
+  {% if page_obj.has_previous %}
+    <a href="?page={{ page_obj.previous_page_number }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}" class="button">Previous</a>
+  {% endif %}
+  <span class="muted">Page {{ page_obj.number }} of {{ paginator.num_pages }}</span>
+  {% if page_obj.has_next %}
+    <a href="?page={{ page_obj.next_page_number }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}" class="button">Next</a>
+  {% endif %}
+</nav>
+{% endif %}
+
+<script>
+// Search Autocomplete
+document.addEventListener('DOMContentLoaded', function() {
+  const searchInput = document.querySelector('.site-search input[type="search"]');
+  
+  if (!searchInput) return;
+  
+  const suggestionsList = document.createElement('div');
+  suggestionsList.className = 'autocomplete-suggestions';
+  searchInput.parentElement.appendChild(suggestionsList);
+  
+  let debounceTimer;
+  
+  searchInput.addEventListener('input', function() {
+    clearTimeout(debounceTimer);
+    const query = this.value.trim();
+    
+    if (query.length < 2) {
+      suggestionsList.innerHTML = '';
+      return;
+    }
+    
+    debounceTimer = setTimeout(function() {
+      fetch('{% url "shop:search_autocomplete" %}?q=' + encodeURIComponent(query))
+        .then(r => r.json())
+        .then(data => {
+          if (data.suggestions.length === 0) {
+            suggestionsList.innerHTML = '<div class="suggestion-item muted">No products found</div>';
+            return;
+          }
+          
+          suggestionsList.innerHTML = data.suggestions.map(item =>
+            '<a href="/product/' + escapeHtml(item.slug) + '/" class="suggestion-item">' +
+              '<strong>' + escapeHtml(item.name) + '</strong>' +
+              '<span class="suggestion-price">₹' + parseFloat(item.price).toLocaleString('en-IN') + '</span>' +
+            '</a>'
+          ).join('');
+        })
+        .catch(err => console.error('Autocomplete error:', err));
+    }, 300);
+  });
+  
+  // Hide suggestions when input loses focus
+  searchInput.addEventListener('blur', function() {
+    setTimeout(() => suggestionsList.innerHTML = '', 200);
+  });
+});
+
+function escapeHtml(text) {
+  const map = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;'
+  };
+  return text.replace(/[&<>"']/g, m => map[m]);
+}
+
+// Highlight search term in product names
+document.addEventListener('DOMContentLoaded', function() {
+  const searchQuery = '{{ search_query }}';
+  if (searchQuery.length > 0) {
+    const highlights = document.querySelectorAll('.search-highlight');
+    highlights.forEach(el => {
+      const text = el.textContent;
+      const regex = new RegExp('(' + searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi');
+      el.innerHTML = text.replace(regex, '<mark>$1</mark>');
+    });
+  }
+
+  const toggleButton = document.getElementById('toggle-similar-products');
+  if (toggleButton) {
+    const hiddenItems = document.querySelectorAll('.hidden-recommendation');
+    toggleButton.addEventListener('click', function() {
+      const expanded = toggleButton.dataset.expanded === 'true';
+      hiddenItems.forEach(el => el.classList.toggle('hidden-recommendation', expanded));
+      toggleButton.textContent = expanded ? 'Show more similar products' : 'Show fewer similar products';
+      toggleButton.dataset.expanded = expanded ? 'false' : 'true';
+    });
+  }
+});
+</script>
+
+<style>
+.filters-section {
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  padding: 1.25rem;
+  margin-bottom: 1.75rem;
+  box-shadow: var(--shadow);
+}
+
+.filters-section h3 {
+  margin-top: 0;
+  margin-bottom: 1rem;
+  color: var(--accent);
+  font-size: 1rem;
+}
+
+.filters-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-end;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.filter-group label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0;
+}
+
+.filter-group select,
+.filter-group input {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--text);
+  font-size: 0.9rem;
+  min-width: 140px;
+}
+
+.filter-group select:focus,
+.filter-group input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.autocomplete-suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: #ffffff;
+  border: 1px solid var(--border-light);
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+  max-height: 300px;
+  overflow-y: auto;
+  z-index: 100;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
+}
+
+.suggestion-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border-light);
+  color: var(--text);
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.hidden-recommendation {
+  display: none;
+}
+
+.button-secondary {
+  padding: 0.8rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #f8fafc;
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 600;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.button-secondary:hover {
+  background: #eef2ff;
+  border-color: var(--accent);
+}
+
+.hidden-recommendation {
+  display: none;
+}
+
+.button-secondary {
+  padding: 0.8rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #f8fafc;
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 600;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.button-secondary:hover {
+  background: #eef2ff;
+  border-color: var(--accent);
+}
+
+.hidden-recommendation {
+  display: none;
+}
+
+.button-secondary {
+  padding: 0.8rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #f8fafc;
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 600;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.button-secondary:hover {
+  background: #eef2ff;
+  border-color: var(--accent);
+}
+
+.suggestion-item:last-child {
+  border-bottom: none;
+}
+
+.suggestion-item:hover {
+  background: var(--accent-soft);
+  text-decoration: none;
+}
+
+.suggestion-item strong {
+  flex: 1;
+  font-weight: 600;
+}
+
+.suggestion-price {
+  font-weight: 700;
+  color: var(--accent);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  margin-left: 1rem;
+}
+
+.highlight-search {
+  background: var(--accent-soft);
+  padding: 0.1rem 0.3rem;
+  border-radius: 4px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+mark {
+  background: #fff59d;
+  padding: 0.1rem 0.2rem;
+  border-radius: 3px;
+  font-weight: 600;
+  color: inherit;
+}
+
+.site-search {
+  position: relative;
+}
+
+@media (max-width: 800px) {
+  .filters-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  
+  .filter-group select,
+  .filter-group input {
+    min-width: auto;
+  }
+  
+  .filters-form .btn {
+    width: 100%;
+  }
+}
+</style>
+{% endblock %}
